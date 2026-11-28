@@ -7,7 +7,7 @@ Diverge provides first-class GitHub integration for automatic preview environmen
 
 ## 1. Controller Setup
 
-Create the controller and preview namespaces, store your GitHub API token and webhook shared secret as Kubernetes Secrets, and install the Diverge `0.29.0` Helm chart:
+Create the controller and preview namespaces, store your GitHub API token and webhook shared secret as Kubernetes Secrets, and install the Diverge `0.30.0` Helm chart:
 
 ```bash
 kubectl create namespace diverge-system
@@ -19,7 +19,7 @@ kubectl -n diverge-system create secret generic diverge-webhook-token \
   --from-literal=token=<webhook-secret>
 
 helm install diverge oci://ghcr.io/divergedev/charts/diverge \
-  --version 0.29.0 \
+  --version 0.30.0 \
   --namespace diverge-system \
   --set notifier.provider=github \
   --set notifier.tokenSecretRef.name=diverge-github \
@@ -113,9 +113,9 @@ For security, Diverge verifies the commenter's `author_association` before execu
 
 ## 3. GitHub Actions Workflow
 
-### Turnkey Composite Action (`divergedev/diverge@v0.29.0` — Recommended)
+### Turnkey Composite Action (`divergedev/diverge@v0.30.0` — Recommended)
 
-Use the official `divergedev/diverge@v0.29.0` composite GitHub Action (defined in the root [`action.yml`](https://github.com/divergedev/diverge/blob/main/action.yml) of `divergedev/diverge`) to validate `.diverge.yaml`, run `diverge diff`, deploy a delta `PreviewGroup` for only modified microservices, run `diverge verify` SLO/baseline checks, replay recorded `.jsonl` / `.har` traffic traces (including stateful `extract` / `{{var}}` multi-step flows and `--auto-fix` self-healing), and pass routing headers directly into Playwright or Cypress E2E tests:
+Use the official `divergedev/diverge@v0.30.0` composite GitHub Action (defined in the root [`action.yml`](https://github.com/divergedev/diverge/blob/main/action.yml) of `divergedev/diverge`) to validate `.diverge.yaml`, run `diverge diff`, deploy a delta `PreviewGroup` for only modified microservices, run `diverge verify` SLO/baseline checks, replay recorded `.jsonl` / `.har` traffic traces (including stateful `extract` / `{{var}}` multi-step flows and `--auto-fix` self-healing), and pass routing headers directly into Playwright or Cypress E2E tests:
 
 :::caution[Sanitize Replay Traces Before Committing to Git]
 Scrub recorded `.jsonl` / `.har` traces with `diverge record` (plus `--redact-body-field`) or `diverge replay sanitize` **before committing them to the repository**. Runtime CI inputs (`replay-strip-auth: "true"`, `replay-redact-query`, `replay-redact-body-fields`) provide an additional safeguard during replay rather than a substitute for pre-commit sanitization.
@@ -147,7 +147,7 @@ jobs:
 
       - name: Deploy Diverge Delta Preview
         id: diverge
-        uses: divergedev/diverge@v0.29.0
+        uses: divergedev/diverge@v0.30.0
         with:
           action: deploy
           kubeconfig: ${{ secrets.PREVIEW_KUBECONFIG }}
@@ -178,7 +178,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: divergedev/diverge@v0.29.0
+      - uses: divergedev/diverge@v0.30.0
         with:
           action: teardown
           kubeconfig: ${{ secrets.PREVIEW_KUBECONFIG }}
@@ -199,7 +199,7 @@ export default defineConfig({
 });
 ```
 
-#### `divergedev/diverge@v0.29.0` Inputs
+#### `divergedev/diverge@v0.30.0` Inputs
 
 | Input | Default | Description |
 | :--- | :--- | :--- |
@@ -243,7 +243,7 @@ export default defineConfig({
 | `auto-fix` | `false` | Automatically create or update a self-healing `AgentTask` when `verify` or `replay` fails |
 | `dry-run` | `false` | Render `PreviewGroup` manifest without applying to Kubernetes |
 
-#### `divergedev/diverge@v0.29.0` Outputs
+#### `divergedev/diverge@v0.30.0` Outputs
 
 | Output | Example | Description |
 | :--- | :--- | :--- |
@@ -258,12 +258,12 @@ export default defineConfig({
 #### Composing Multiple PRs with `group` (Image Tag Migration)
 
 :::caution[Migrating Existing Workflows to `group`]
-When `group` is unset and `image-tag` is omitted, `divergedev/diverge@v0.29.0` pulls `<image-registry>/<service>:<preview-name>` (for example `pr-42`). Adding `group` changes the default `image-tag` to `${GITHUB_SHA:0:12}` (note that on `pull_request` events, `GITHUB_SHA` is the synthetic merge commit rather than `github.event.pull_request.head.sha`).
+When `group` is unset and `image-tag` is omitted, `divergedev/diverge@v0.30.0` pulls `<image-registry>/<service>:<preview-name>` (for example `pr-42`). Adding `group` changes the default `image-tag` to `${GITHUB_SHA:0:12}` (note that on `pull_request` events, `GITHUB_SHA` is the synthetic merge commit rather than `github.event.pull_request.head.sha`).
 
 If your existing workflow builds and pushes `pr-<number>` tags, adding `group` without aligning image tags will cause image pull failures. Choose **one** of these migration options:
 
 1. **Adopt the default `${GITHUB_SHA:0:12}` tag (Recommended)**: Tag and push every changed service image with `${GITHUB_SHA:0:12}` (unique per push so Kubernetes pulls updated images under the default `IfNotPresent` pull policy) and omit `image-tag`.
-2. **Pin an explicit `image-tag`**: Pass `image-tag` explicitly to `divergedev/diverge@v0.29.0` to match the tag your build step publishes. Prefer a commit-unique tag; if you reuse a mutable tag such as `pr-${{ github.event.pull_request.number }}`, also configure `imagePullPolicy: Always` on your services so nodes do not serve cached images from an earlier push.
+2. **Pin an explicit `image-tag`**: Pass `image-tag` explicitly to `divergedev/diverge@v0.30.0` to match the tag your build step publishes. Prefer a commit-unique tag; if you reuse a mutable tag such as `pr-${{ github.event.pull_request.number }}`, also configure `imagePullPolicy: Always` on your services so nodes do not serve cached images from an earlier push.
 
 If your repository also enables webhook-driven `pull_request` sync on `/github-webhook`, note that the webhook handler tags synced images using the first 12 characters of `pull_request.head.sha` rather than the Actions merge commit `GITHUB_SHA`—either tag and push images with the first 12 characters of `github.event.pull_request.head.sha` and pass that same value as `image-tag`, or manage grouped preview image updates exclusively through CI.
 :::
@@ -296,7 +296,7 @@ jobs:
 
       - name: Detect Changed Services
         id: diff
-        uses: divergedev/diverge@v0.29.0
+        uses: divergedev/diverge@v0.30.0
         with:
           action: diff
 
@@ -325,7 +325,7 @@ jobs:
       # Runs even when changed-count == '0' to attempt best-effort detach (leave errors are ignored; see note below)
       - name: Join Shared PreviewGroup
         id: diverge
-        uses: divergedev/diverge@v0.29.0
+        uses: divergedev/diverge@v0.30.0
         with:
           action: deploy
           kubeconfig: ${{ secrets.PREVIEW_KUBECONFIG }}
@@ -344,7 +344,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: divergedev/diverge@v0.29.0
+      - uses: divergedev/diverge@v0.30.0
         with:
           action: teardown
           kubeconfig: ${{ secrets.PREVIEW_KUBECONFIG }}
@@ -504,7 +504,7 @@ To pin a specific version:
 ```yaml
 - uses: divergedev/setup-diverge@v1
   with:
-    version: '0.29.0'
+    version: '0.30.0'
 ```
 
 It resolves the latest release via GitHub API, caches the binary per OS/arch/version using `actions/cache`, and adds `diverge` to `PATH`.
