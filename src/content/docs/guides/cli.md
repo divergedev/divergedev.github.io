@@ -91,6 +91,19 @@ Initialize a `.diverge.yaml` configuration (`--config`) or bootstrap a local dev
 ### `diverge list`
 List all environments.
 
+### `diverge login`
+Authenticate with a remote `diverge-server` via Direct IdP OIDC PKCE (RFC 8252) without a Kubernetes `kubeconfig`. Discovers `cliClientId` from `<server>/auth/config`, opens the browser authorization flow with a loopback redirect (`http://127.0.0.1:<port>/auth/callback`), and stores ID/refresh tokens atomically in `~/.config/diverge/credentials.json` (mode `0600`).
+- `--server` — Diverge server URL (default: `$DIVERGE_SERVER` or `~/.config/diverge/config.yaml`)
+- `--port` — Localhost loopback callback port (default: ephemeral free port)
+- `--callback-path` — Localhost loopback callback path (default: `/auth/callback`)
+- `--scopes` — Comma-separated OIDC scopes override (default: server `/auth/config` scopes)
+- `--no-browser` — Print the authorization URL instead of launching a browser
+- `--timeout` — Maximum time to wait for browser login completion (default: `5m`)
+
+**Subcommands:**
+- `diverge login status [--server <url>] [--json]` — Show stored OIDC login credentials and expiry
+- `diverge login clear [--server <url>] [--all]` — Remove stored OIDC credentials from `credentials.json`
+
 ### `diverge logs [env-name]`
 Stream logs.
 
@@ -282,6 +295,31 @@ Live terminal dashboard (alias: `diverge watch`) displaying fleet FinOps hourly 
 - `--interval` — Refresh interval (default: `2s`)
 - `--once` — Render a single snapshot to stdout and exit without clearing the screen
 - `-A, --all-namespaces` — Query across all namespaces
+
+### `diverge tunnel [-- <command> [args...]] [flags]` & `diverge tunnel list`
+Connect a local HTTP/1.1 or HTTP/2 (`h2c`) service directly to a remote `diverge-server` via reverse HTTP/2 (`Protocol v3`) without requiring `kubeconfig` or cluster RBAC credentials. Optionally supervises a local child process after `--` with process-group-safe teardown and emits structured NDJSON lifecycle events when `--json` is set.
+- `--server` — Diverge server URL (default: `$DIVERGE_SERVER` or `~/.config/diverge/config.yaml`)
+- `-n`, `--namespace` — Preview target namespace (default: `$DIVERGE_NAMESPACE` or `.diverge.yaml`)
+- `--service` — Target service name (default: `.diverge.yaml` or current directory name)
+- `--preview-id` — Preview identifier (default: slugified `<user>-<git-branch>`)
+- `--port` — Local service port (default: `.diverge.yaml` or `8080`)
+- `--local-host` — Local loopback host to forward tunnel traffic to (default: `127.0.0.1`)
+- `--json` — Emit NDJSON lifecycle events exclusively on stdout (`--wait-ready` pairs cleanly for wrapper CLIs)
+- `--wait-ready` — Wait until `--local-host:--port` is listening before registering the tunnel
+- `--wait-ready-timeout` — Maximum time to wait for `--wait-ready` (default: `1m0s`)
+- `--meta` — Tunnel metadata entry as `key=value` (repeatable, e.g., `--meta kind=module`)
+- `--force` — Evict any active conflicting tunnel for the same target (cross-user `--force` requires elevated `update` + `delete` `environments` RBAC)
+- `--skip-k8s-service` — Skip creating a per-tunnel Kubernetes `Service` when routing through `:8081` `diverge-tunnel-proxy`
+- `--token-cmd` — External command executed directly without a shell (POSIX-split, uncached with `singleflight`) to fetch a bearer token (cannot be set from repo `.diverge.yaml`)
+- `--token-file` — File containing a bearer token for authenticating with `diverge-server` (cannot be set from repo `.diverge.yaml`)
+
+`diverge tunnel list` lists active tunnels visible on the Diverge server with per-namespace RBAC authorization.
+
+```bash
+# Authenticate once via Direct IdP PKCE, then start a reverse HTTP/2 tunnel and run a local app
+diverge login --server https://diverge.example.com
+diverge tunnel --server https://diverge.example.com -n diverge-previews --service orders-api --port 8080 --wait-ready -- go run ./cmd/server
+```
 
 ### `diverge validate`
 Validate `.diverge.yaml` against JSON Schema or print the embedded schema (`--print-schema`).

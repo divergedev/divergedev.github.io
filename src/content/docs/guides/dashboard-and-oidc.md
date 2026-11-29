@@ -46,12 +46,14 @@ helm upgrade --install diverge charts/diverge \
 
 ## 3. Configuring OIDC (Okta / Google / Dex / Keycloak)
 
-1. Create a Secret for your OIDC client secret:
+1. Create a Secret containing your OIDC client secret alongside an independently generated base64 session signing key (`session-secret`) and a `:8081` tunnel-proxy bearer token (`tunnel-proxy-token`):
 
 ```bash
 kubectl create secret generic diverge-oidc-client \
   -n diverge-system \
-  --from-literal=client-secret="YOUR_OIDC_CLIENT_SECRET"
+  --from-literal=client-secret="YOUR_OIDC_CLIENT_SECRET" \
+  --from-literal=session-secret="$(openssl rand -base64 32)" \
+  --from-literal=tunnel-proxy-token="$(openssl rand -hex 32)"
 ```
 
 2. Configure `server.auth` in Helm (matching `charts/diverge/values.yaml`):
@@ -59,6 +61,8 @@ kubectl create secret generic diverge-oidc-client \
 ```yaml
 server:
   enabled: true
+  # Reverse tunnels & opt-in :8081 tunnelProxy require single-replica server state.
+  replicaCount: 1
   dashboard:
     enabled: true
   cors:
@@ -67,22 +71,44 @@ server:
     audiences:
       - diverge-api
     secureCookies: true
+    session:
+      secretRef:
+        name: diverge-oidc-client
+        key: session-secret
     oidc:
       enabled: true
       issuerUrl: https://sso.example.com/oauth2/default
       clientId: diverge-web
+      cliClientId: diverge-cli-pkce
       redirectUrl: https://diverge.example.com/auth/callback
+      usernamePrefix: "oidc:"
+      groupsPrefix: "oidc:"
       allowedGroups: "platform-engineering,developers"
       clientSecretSecretRef:
         name: diverge-oidc-client
         key: client-secret
+  rbac:
+    targetNamespaces:
+      - diverge-previews
+    oidcTunnelGroups:
+      - developers
+  tunnelProxy:
+    createPerTunnelServices: false
+    authTokenSecretRef:
+      name: diverge-oidc-client
+      key: tunnel-proxy-token
+    service:
+      enabled: true
+      port: 8081
 ```
 
 ### Security Highlights
 
-- **CSRF State + Sanitized Redirects**: `/auth/login` generates a cryptographic random state stored in an `HttpOnly`, `SameSite=Lax` cookie and sanitizes `return_url` to prevent open redirects.
-- **Group Enforcement**: When `allowedGroups` is configured, `/auth/callback` verifies group membership before issuing the `diverge_token` session cookie.
-- **Namespace-Scoped Authorization**: Human and `ServiceAccount` principals are checked with Kubernetes RBAC / `SubjectAccessReview`; Macaroon callers are checked against their caveats.
+- **CSRF State, `SameSite=Lax` & Sanitized Redirects**: `/auth/login` generates a cryptographic random state stored in an `HttpOnly`, `SameSite=Lax` cookie and sanitizes `return_url` to prevent open redirects.
+- **Direct IdP PKCE CLI Login (`cliClientId`)**: `diverge login` discovers `cliClientId` from `/auth/config`, runs an RFC 8252 loopback PKCE flow (`http://127.0.0.1/auth/callback`), and exchanges tokens directly with your IdP without cluster kubeconfigs.
+- **Group Enforcement & Prefixed OIDC RBAC**: When `allowedGroups` is configured, `/auth/callback` verifies group membership before issuing `diverge_token`. `usernamePrefix` and `groupsPrefix` (default `"oidc:"`) prevent OIDC claims from colliding with `system:` or `divergedev:` Kubernetes subjects, while `server.rbac.oidcTunnelGroups` binds tunnel `create`/`get`/`list` RBAC cleanly per namespace.
+- **Protected `:8081` Tunnel Proxy (`X-Diverge-Proxy-Token`)**: Setting `server.tunnelProxy.authTokenSecretRef` requires proxy callers (such as ingress proxies or BFFs) to send that exact `tunnel-proxy-token` secret value in the `X-Diverge-Proxy-Token` header for both reverse-tunnel HTTP forwarding and `PreviewResolverService.ResolvePreview`.
+- **Namespace-Scoped Authorization**: Human and `ServiceAccount` principals are checked with Kubernetes RBAC / `SubjectAccessReview` (re-checked every 5 minutes on active tunnels); Macaroon callers are checked against their caveats and rejected on `TunnelService/Tunnel`.
 
 ---
 

@@ -13,6 +13,10 @@ The Diverge server collects the following metrics under the `diverge_server` nam
 - `diverge_server_rpc_request_duration_seconds`: RPC request duration in seconds.
 - `diverge_server_rpc_stream_duration_seconds`: Duration of streaming RPCs in seconds.
 - `diverge_server_rpc_active_streams`: Number of active streaming RPCs.
+- `diverge_server_tunnels_active`: Number of currently active reverse tunnels.
+- `diverge_server_tunnel_requests_total`: Total HTTP requests forwarded through reverse tunnels.
+- `diverge_server_tunnel_request_duration_seconds`: Duration of HTTP requests forwarded through reverse tunnels.
+- `diverge_server_resolve_requests_total`: Total `PreviewResolverService.ResolvePreview` requests by result.
 - `diverge_server_auth_attempts_total`: Authentication attempts by provider and result.
 - `diverge_server_broadcaster_subscribers`: Number of active broadcaster subscribers.
 - `diverge_server_broadcaster_events_total`: Total number of broadcaster events.
@@ -52,9 +56,10 @@ The controller and `ClusterService.GetCostSummary` continuously attribute cloud 
 
 ## Health Endpoints
 
-- `:9090/healthz`: Liveness probe
-- `:8080/healthz`: Controller status
-- `:8081/readyz`: Readiness probe
+- `:9090/healthz`: Server liveness probe
+- `:9090/readyz`: Server readiness probe (returns `503` while draining active reverse tunnels on `SIGTERM`)
+- `:8080/healthz`: Controller / in-cluster HTTP endpoint status
+- `/-/readyz` on the routing proxy probe address: Routing proxy readiness probe (returns `503` until the routing cache syncs)
 
 ## Audit Logging
 
