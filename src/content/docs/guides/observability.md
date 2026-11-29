@@ -59,7 +59,7 @@ The controller and `ClusterService.GetCostSummary` continuously attribute cloud 
 - `:9090/healthz`: Server liveness probe
 - `:9090/readyz`: Server readiness probe (returns `503` while draining active reverse tunnels on `SIGTERM`)
 - `:8080/healthz`: Controller / in-cluster HTTP endpoint status
-- `:8081/readyz`: Proxy / tunnel-proxy health probe
+- `/-/readyz` on the routing proxy probe address: Routing proxy readiness probe (returns `503` until the routing cache syncs)
 
 ## Audit Logging
 

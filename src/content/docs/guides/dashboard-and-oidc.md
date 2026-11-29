@@ -46,12 +46,14 @@ helm upgrade --install diverge charts/diverge \
 
 ## 3. Configuring OIDC (Okta / Google / Dex / Keycloak)
 
-1. Create a Secret for your OIDC client secret:
+1. Create a Secret containing your OIDC client secret alongside an independently generated base64 session signing key (`session-secret`) and a `:8081` tunnel-proxy bearer token (`tunnel-proxy-token`):
 
 ```bash
 kubectl create secret generic diverge-oidc-client \
   -n diverge-system \
-  --from-literal=client-secret="YOUR_OIDC_CLIENT_SECRET"
+  --from-literal=client-secret="YOUR_OIDC_CLIENT_SECRET" \
+  --from-literal=session-secret="$(openssl rand -base64 32)" \
+  --from-literal=tunnel-proxy-token="$(openssl rand -hex 32)"
 ```
 
 2. Configure `server.auth` in Helm (matching `charts/diverge/values.yaml`):
@@ -105,7 +107,7 @@ server:
 - **CSRF State, `SameSite=Lax` & Sanitized Redirects**: `/auth/login` generates a cryptographic random state stored in an `HttpOnly`, `SameSite=Lax` cookie and sanitizes `return_url` to prevent open redirects.
 - **Direct IdP PKCE CLI Login (`cliClientId`)**: `diverge login` discovers `cliClientId` from `/auth/config`, runs an RFC 8252 loopback PKCE flow (`http://127.0.0.1/auth/callback`), and exchanges tokens directly with your IdP without cluster kubeconfigs.
 - **Group Enforcement & Prefixed OIDC RBAC**: When `allowedGroups` is configured, `/auth/callback` verifies group membership before issuing `diverge_token`. `usernamePrefix` and `groupsPrefix` (default `"oidc:"`) prevent OIDC claims from colliding with `system:` or `divergedev:` Kubernetes subjects, while `server.rbac.oidcTunnelGroups` binds tunnel `create`/`get`/`list` RBAC cleanly per namespace.
-- **Protected `:8081` Tunnel Proxy (`X-Diverge-Proxy-Token`)**: Setting `server.tunnelProxy.authTokenSecretRef` requires callers (such as ingress proxies/BFFs) to present `X-Diverge-Proxy-Token` for both reverse-tunnel HTTP forwarding and `PreviewResolverService.ResolvePreview`.
+- **Protected `:8081` Tunnel Proxy (`X-Diverge-Proxy-Token`)**: Setting `server.tunnelProxy.authTokenSecretRef` requires proxy callers (such as ingress proxies or BFFs) to send that exact `tunnel-proxy-token` secret value in the `X-Diverge-Proxy-Token` header for both reverse-tunnel HTTP forwarding and `PreviewResolverService.ResolvePreview`.
 - **Namespace-Scoped Authorization**: Human and `ServiceAccount` principals are checked with Kubernetes RBAC / `SubjectAccessReview` (re-checked every 5 minutes on active tunnels); Macaroon callers are checked against their caveats and rejected on `TunnelService/Tunnel`.
 
 ---
